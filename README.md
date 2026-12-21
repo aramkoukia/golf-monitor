@@ -410,7 +410,40 @@ that the app asks for camera access.
 
 ## GolfMonitor Roadmap
 
-*Last updated: 2026-11-11. Replaces the "Ideas for v2" list in the README.*
+*Last updated: 2026-12-21. Replaces the "Ideas for v2" list in the README.*
+
+### Current status and recommended next feature
+
+The core progress loop is partly present: shot confidence filtering,
+impact/bump detection, a session report card, Insights trends, and
+club gapping are implemented. The remaining foundation work is mostly durable
+storage and stronger validation, while the largest unbuilt product opportunity
+is noise-aware progress.
+
+**Recommended next: Phase 1.2, the noise-aware progress dashboard.** Build a
+per-club, per-metric rolling trend (with a variation band and date filter),
+plus an explicit **real change?** result that suppresses "improvements" unless
+the shift exceeds expected measurement noise and normal shot-to-shot variation.
+This is the best next feature because 1.1 and the underlying shot/history data
+already exist, it directly advances the north star ("is this change real?"),
+and it is more valuable than more sensing or coaching while camera accuracy is
+still being validated. Keep low-confidence shots out of the default view and
+label this as a progress indicator, not a statement of exact club/ball
+performance.
+
+Recommended delivery sequence:
+
+1. Define and surface measurement-noise/variation thresholds for ball speed,
+   launch angle and tempo.
+2. Add per-club trend views and date ranges to Insights.
+3. Add the "real change / no clear change yet" verdict and plain-English
+   explanation.
+4. Validate the thresholds against repeated-session and golden-clip data.
+
+Data migration to SwiftData (0.1) should follow closely rather than block this
+MVP: it is important for update safety and future sync, but the dashboard can
+be designed and shipped against the existing JSON store, then migrated without
+changing the model semantics.
 
 ### North star
 
@@ -462,11 +495,16 @@ can trust.
 
 **0.2 Shot confidence and quality gates** (S–M)
 
+- ✅ **Shipped in part:** shots can carry a tracking-confidence value,
+  low-confidence/implausible shots can be excluded from trends and averages,
+  and Profile exposes **Include low-confidence shots**.
 - Compute a per-shot confidence from tracking residuals, frame count, blob-size
   consistency and smash-factor sanity bounds.
 - Low-confidence shots are flagged with a reason and excluded from averages
   and trends by default (user can include them).
-- Done when: a smash factor of 1.9 never reaches a trend chart silently.
+- Remaining: unify all quality gates and reasons into a transparent, robust
+  per-shot confidence model.
+- Done when: implausible values never reach a trend chart silently.
 
 **0.3 Audio-triggered capture** (M) — *auto-stop shipped*
 
@@ -517,11 +555,13 @@ can trust.
 
 **1.1 Session report card** (M)
 
+- ✅ **Shipped:** `SessionReportView` provides a session report card, best
+  shot, averages, consistency, key insights and prior-session comparisons.
 - After each session: best shot, averages, consistency, and **three
   plain-English insights** (for example "7-iron ball speed was steady within
   ±2 mph, but launch dropped 3° in the last 10 shots"), plus change vs your
   last five sessions.
-- Rule-based first. Swift Charts for visuals.
+- Remaining: richer visuals and a more complete noise-aware comparison.
 
 **1.2 Progress dashboard with noise-aware trends** (M)
 
@@ -533,6 +573,8 @@ can trust.
 
 **1.3 Consistency metrics and a Repeatability Score** (S–M)
 
+- Shipped in part: the session report shows the standard deviation of ball
+  speed for the best-covered club.
 - Standard deviation of ball speed, launch angle and tempo per club, combined
   into a transparent 0–100 Repeatability Score. This is the honest stand-in
   for dispersion, since a side view can't see true left/right.
@@ -767,7 +809,7 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Model training:
 
 ## Tests
 
-102 unit and integration tests, including the full pipeline on 240 fps CC0
+112 unit and integration tests, including the full pipeline on 240 fps CC0
 fixtures (`GolfMonitorTests/Fixtures`, among them a synthetic session with a
 practice swing followed by the real strike).
 
@@ -795,7 +837,7 @@ scripts/run-tests.sh            # same tests, injected straight into the app
   can pause it. Haptics, including the ball-lock tap, are only felt while
   GolfMonitor is on the watch screen. A tap whose news is more than a few
   seconds old is skipped rather than played late.
-- There is no import of existing videos yet: analysis runs on recordings
-  made in the app.
+- Import from Photos or Files is supported. Imported clips are analyzed
+  on-device and added to the library.
 - Bundled detector models derive from Ultralytics YOLO (AGPL-3.0), so the app
   must stay open source.
