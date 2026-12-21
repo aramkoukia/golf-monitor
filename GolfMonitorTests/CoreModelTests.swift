@@ -89,6 +89,41 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(snapshot.verdict, .insufficient)
     }
 
+    func testProgressTrendFiltersByRange() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var shots = (0..<6).map { index in
+            Shot(date: now.addingTimeInterval(-Double(index + 1) * 24 * 60 * 60), club: .iron7,
+                 ballSpeedMph: 100 + Double(index), clubSpeedMph: 88, launchAngleDeg: 16,
+                 carryYards: 160, apexYards: 30, hangTimeS: 6, smashFactor: 1.36,
+                 tempoRatio: 3, offlineYards: 0)
+        }
+        shots.append(Shot(date: now.addingTimeInterval(-120 * 24 * 60 * 60), club: .iron7,
+                          ballSpeedMph: 90, clubSpeedMph: 88, launchAngleDeg: 16,
+                          carryYards: 160, apexYards: 30, hangTimeS: 6, smashFactor: 1.36,
+                          tempoRatio: 3, offlineYards: 0))
+
+        let recent = ProgressTrendSnapshot.make(shots: shots, club: .iron7,
+                                                metric: .ballSpeed, range: .days30, now: now)
+        let allTime = ProgressTrendSnapshot.make(shots: shots, club: .iron7,
+                                                 metric: .ballSpeed, range: .all, now: now)
+
+        XCTAssertEqual(recent.baselineCount + recent.recentCount, 6)
+        XCTAssertEqual(allTime.baselineCount + allTime.recentCount, 7)
+    }
+
+    func testProgressPersonalBestUsesTargetTempo() {
+        let shots = [
+            Shot(club: .iron7, ballSpeedMph: 100, clubSpeedMph: 88, launchAngleDeg: 16,
+                 carryYards: 160, apexYards: 30, hangTimeS: 6, smashFactor: 1.36,
+                 tempoRatio: 2.7, offlineYards: 0),
+            Shot(club: .iron7, ballSpeedMph: 100, clubSpeedMph: 88, launchAngleDeg: 16,
+                 carryYards: 160, apexYards: 30, hangTimeS: 6, smashFactor: 1.36,
+                 tempoRatio: 3.1, offlineYards: 0)
+        ]
+
+        XCTAssertEqual(ProgressTrendSnapshot.personalBest(shots: shots, club: .iron7, metric: .tempo), 3.1)
+    }
+
     func testQualityGateFlagsLowTrackingAndImplausibleSmash() {
         let lowTracking = Shot(club: .iron7, ballSpeedMph: 120, clubSpeedMph: 88,
                                launchAngleDeg: 16, carryYards: 165, apexYards: 30,
