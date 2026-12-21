@@ -65,6 +65,33 @@ enum ProgressMetric: String, CaseIterable, Identifiable {
     }
 }
 
+enum ProgressRange: String, CaseIterable, Identifiable {
+    case days30
+    case days90
+    case all
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .days30: return "30 days"
+        case .days90: return "90 days"
+        case .all: return "All time"
+        }
+    }
+
+    func includes(_ date: Date, relativeTo now: Date) -> Bool {
+        switch self {
+        case .all:
+            return true
+        case .days30, .days90:
+            let days = self == .days30 ? 30 : 90
+            guard let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: now) else { return true }
+            return date >= cutoff
+        }
+    }
+}
+
 struct ProgressTrendPoint: Identifiable {
     let date: Date
     let median: Double
@@ -94,9 +121,11 @@ struct ProgressTrendSnapshot {
     let baselineCount: Int
     let recentCount: Int
 
-    static func make(shots: [Shot], club: Club, metric: ProgressMetric) -> ProgressTrendSnapshot {
+    static func make(shots: [Shot], club: Club, metric: ProgressMetric,
+                     range: ProgressRange = .all, now: Date = Date()) -> ProgressTrendSnapshot {
         let values = shots
             .filter { $0.club == club }
+            .filter { range.includes($0.date, relativeTo: now) }
             .sorted { $0.date < $1.date }
             .compactMap { shot -> (date: Date, value: Double)? in
                 guard let value = metric.value(from: shot) else { return nil }
@@ -163,5 +192,22 @@ struct ProgressTrendSnapshot {
         if lower == upper { return sorted[lower] }
         let weight = index - Double(lower)
         return sorted[lower] * (1 - weight) + sorted[upper] * weight
+    }
+}
+
+extension ProgressTrendSnapshot {
+    static func personalBest(shots: [Shot], club: Club, metric: ProgressMetric) -> Double? {
+        let values = shots.filter { $0.club == club }.compactMap { metric.value(from: $0) }
+        guard !values.isEmpty else { return nil }
+        switch metric {
+        case .tempo:
+            return values.min { abs($0 - 3.0) < abs($1 - 3.0) }
+        case .ballSpeed, .launch, .carry:
+            return values.max()
+        }
+    }
+
+    static func personalBestDescription(_ value: Double, metric: ProgressMetric) -> String {
+        "All-time personal best: \(metric.format(value))"
     }
 }

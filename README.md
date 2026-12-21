@@ -420,25 +420,23 @@ club gapping are implemented. The remaining foundation work is mostly durable
 storage and stronger validation, while the largest unbuilt product opportunity
 is noise-aware progress.
 
-**Recommended next: Phase 1.2, the noise-aware progress dashboard.** Build a
-per-club, per-metric rolling trend (with a variation band and date filter),
-plus an explicit **real change?** result that suppresses "improvements" unless
-the shift exceeds expected measurement noise and normal shot-to-shot variation.
-This is the best next feature because 1.1 and the underlying shot/history data
-already exist, it directly advances the north star ("is this change real?"),
-and it is more valuable than more sensing or coaching while camera accuracy is
-still being validated. Keep low-confidence shots out of the default view and
+**Recommended next: validate Phase 1.2's noise-aware progress thresholds.** The
+noise-aware dashboard now includes per-club/per-metric rolling trends,
+30-day/90-day/all-time filters, personal-best references and an explicit
+**real change?** result. Validate those noise and variation thresholds against
+repeated-session and golden-clip data before relying on the verdict for
+coaching decisions. Keep low-confidence shots out of the default view and
 label this as a progress indicator, not a statement of exact club/ball
 performance.
 
 Recommended delivery sequence:
 
-1. Define and surface measurement-noise/variation thresholds for ball speed,
-   launch angle and tempo.
-2. Add per-club trend views and date ranges to Insights.
-3. Add the "real change / no clear change yet" verdict and plain-English
-   explanation.
-4. Validate the thresholds against repeated-session and golden-clip data.
+1. Add repeated-session and golden-clip coverage for ball speed, launch angle
+   and tempo thresholds.
+2. Compare dashboard verdicts against those reference measurements.
+3. Tune and surface thresholds only where repeated data supports the change.
+4. Continue Phase 1.2 personal-best and date-filter work in the shipped
+   dashboard.
 
 Data migration to SwiftData (0.1) should follow closely rather than block this
 MVP: it is important for update safety and future sync, but the dashboard can
@@ -573,8 +571,9 @@ can trust.
 - A **"real change?" indicator**: only call something an improvement when the
   shift exceeds measurement noise plus your normal shot-to-shot variation;
   otherwise show "no clear change yet".
-- Remaining: date filters, personal-best integration and validation of the
-  thresholds against repeated and reference data.
+- ✅ **Shipped:** 30-day, 90-day and all-time filters plus all-time
+  personal-best references.
+- Remaining: validate thresholds against repeated and reference data.
 
 **1.3 Consistency metrics and a Repeatability Score** (S–M)
 

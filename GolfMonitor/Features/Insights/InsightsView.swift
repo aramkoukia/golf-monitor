@@ -8,6 +8,7 @@ struct InsightsView: View {
     @State private var sessionTrendMetric: SessionTrendMetric = .ballSpeed
     @State private var progressMetric: ProgressMetric = .ballSpeed
     @State private var progressClub: Club = .iron7
+    @State private var progressRange: ProgressRange = .all
     @State private var repeatabilityClub: Club = .iron7
     @State private var repeatabilityRange: RepeatabilityRange = .last5Sessions
 
@@ -108,18 +109,25 @@ struct InsightsView: View {
     }
 
     private var progressDashboard: some View {
+        let now = Date()
         let eligibleClubs = Club.allCases.filter { club in
             store.shots.filter {
                 $0.club == club &&
                 $0.shouldIncludeInTrends(includeLowConfidenceShots: settings.includeLowConfidenceShots)
-            }.compactMap { progressMetric.value(from: $0) }.count >= 6
+            }.filter { progressRange.includes($0.date, relativeTo: now) }
+             .compactMap { progressMetric.value(from: $0) }.count >= 6
         }
         let selectedClub = eligibleClubs.contains(progressClub) ? progressClub : (eligibleClubs.first ?? progressClub)
-        let selectedShots = store.shots.filter {
-            $0.club == selectedClub &&
+        let snapshot = ProgressTrendSnapshot.make(shots: store.shots.filter {
             $0.shouldIncludeInTrends(includeLowConfidenceShots: settings.includeLowConfidenceShots)
-        }
-        let snapshot = ProgressTrendSnapshot.make(shots: selectedShots, club: selectedClub, metric: progressMetric)
+        }, club: selectedClub, metric: progressMetric, range: progressRange, now: now)
+        let allTimePersonalBest = ProgressTrendSnapshot.personalBest(
+            shots: store.shots.filter {
+                $0.shouldIncludeInTrends(includeLowConfidenceShots: settings.includeLowConfidenceShots)
+            },
+            club: selectedClub,
+            metric: progressMetric
+        )
 
         return VStack(alignment: .leading, spacing: 12) {
             Text("Progress check").font(.headline)
@@ -143,6 +151,11 @@ struct InsightsView: View {
                     Picker("Metric", selection: $progressMetric) {
                         ForEach(ProgressMetric.allCases) { metric in
                             Text(metric.title).tag(metric)
+                        }
+                    }
+                    Picker("Range", selection: $progressRange) {
+                        ForEach(ProgressRange.allCases) { range in
+                            Text(range.title).tag(range)
                         }
                     }
                 }
@@ -169,9 +182,19 @@ struct InsightsView: View {
                             y: .value("Rolling median", point.median)
                         )
                         .foregroundStyle(Theme.Palette.tracerCore)
+                        if let allTimePersonalBest {
+                            RuleMark(y: .value("Personal best", allTimePersonalBest))
+                                .foregroundStyle(Theme.Palette.apexViolet.opacity(0.55))
+                                .lineStyle(StrokeStyle(dash: [4, 4]))
+                        }
                     }
                     .chartYAxisLabel(progressMetric.unit)
                     .frame(height: 190)
+                }
+                if let allTimePersonalBest {
+                    Text(ProgressTrendSnapshot.personalBestDescription(allTimePersonalBest, metric: progressMetric))
+                        .font(.caption)
+                        .foregroundStyle(Theme.Palette.apexViolet)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
