@@ -8,6 +8,8 @@ struct InsightsView: View {
     @State private var sessionTrendMetric: SessionTrendMetric = .ballSpeed
     @State private var progressMetric: ProgressMetric = .ballSpeed
     @State private var progressClub: Club = .iron7
+    @State private var repeatabilityClub: Club = .iron7
+    @State private var repeatabilityRange: RepeatabilityRange = .last5Sessions
 
     private var measuredShots: [Shot] {
         store.shots.filter {
@@ -56,6 +58,7 @@ struct InsightsView: View {
                             if let recentTrendSession {
                                 sessionTrend(recentTrendSession)
                             }
+                            repeatabilityDashboard
                             progressDashboard
                             if !measuredShots.isEmpty {
                                 carryTrend
@@ -187,6 +190,96 @@ struct InsightsView: View {
                 .foregroundStyle(.secondary)
                 Text("Carry is an estimated flight-model value. This is a progress indicator, not exact club or ball performance.")
                     .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .insightPanel()
+    }
+
+    private var repeatabilityDashboard: some View {
+        let trustedShots = store.shots.filter {
+            $0.shouldIncludeInTrends(includeLowConfidenceShots: settings.includeLowConfidenceShots)
+        }
+        let eligibleClubs = Club.allCases.filter { club in
+            RepeatabilitySnapshot.make(shots: trustedShots, sessions: store.sessions,
+                                       club: club, range: repeatabilityRange).hasEnoughData
+        }
+        let selectedClub = eligibleClubs.contains(repeatabilityClub)
+            ? repeatabilityClub
+            : (eligibleClubs.first ?? repeatabilityClub)
+        let snapshot = RepeatabilitySnapshot.make(shots: trustedShots, sessions: store.sessions,
+                                                  club: selectedClub, range: repeatabilityRange)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Repeatability Score").font(.headline)
+            Text("A 0–100 summary of how consistently this club performs across available metrics.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack {
+                Picker("Club", selection: Binding(
+                    get: { eligibleClubs.contains(repeatabilityClub) ? repeatabilityClub : (eligibleClubs.first ?? repeatabilityClub) },
+                    set: { repeatabilityClub = $0 }
+                )) {
+                    if eligibleClubs.isEmpty {
+                        Text(repeatabilityClub.rawValue).tag(repeatabilityClub)
+                    } else {
+                        ForEach(eligibleClubs) { club in
+                            Text(club.shortName).tag(club)
+                        }
+                    }
+                }
+                Picker("Range", selection: $repeatabilityRange) {
+                    ForEach(RepeatabilityRange.allCases) { range in
+                        Text(range.title).tag(range)
+                    }
+                }
+            }
+            .labelsHidden()
+
+            if let score = snapshot.score,
+               let confidence = snapshot.confidence {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(score)")
+                        .font(.system(size: 44, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(score >= 70 ? Theme.Palette.ion : Theme.Palette.plasma)
+                    VStack(alignment: .leading) {
+                        Text("out of 100")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Text("\(confidence.title) confidence")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if let limiting = snapshot.limitingMetric {
+                    Text("Most room to improve: \(limiting.title.lowercased()).")
+                        .font(.subheadline.weight(.semibold))
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(snapshot.metricScores.filter { $0.count >= 6 }) { metricScore in
+                        HStack {
+                            Text(metricScore.metric.title)
+                            Spacer()
+                            Text("\(metricScore.score)")
+                                .monospacedDigit()
+                            Text("· \(metricScore.count) shots")
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.caption)
+                    }
+                }
+                Text("Score is based on coefficient of variation: lower variation earns more points. Reference ranges are ball speed 5%, launch angle 15%, and tempo 10%.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Not enough repeatability data.")
+                    .font(.subheadline.weight(.semibold))
+                Text("Choose a range with at least six quality shots for at least two of ball speed, launch angle or tempo.")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }

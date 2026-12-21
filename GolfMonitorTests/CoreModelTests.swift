@@ -4,6 +4,58 @@ import UIKit
 
 final class CoreModelTests: XCTestCase {
 
+    func testRepeatabilityScoreCombinesAvailableMetricsAndFindsLimitingMetric() {
+        let shots = (0..<12).map { index in
+            Shot(date: Date(timeIntervalSince1970: Double(index * 60)), club: .iron7,
+                 ballSpeedMph: index < 6 ? 100 : 100,
+                 clubSpeedMph: 88,
+                 launchAngleDeg: index < 6 ? 16 : 16 + Double(index - 5),
+                 carryYards: 160, apexYards: 30, hangTimeS: 6, smashFactor: 1.36,
+                 tempoRatio: index < 6 ? 3 : 3.1, offlineYards: 0)
+        }
+
+        let snapshot = RepeatabilitySnapshot.make(shots: shots, sessions: [], club: .iron7,
+                                                  range: .all)
+
+        XCTAssertNotNil(snapshot.score)
+        XCTAssertEqual(snapshot.metricScores.filter { $0.count >= 6 }.count, 3)
+        XCTAssertEqual(snapshot.limitingMetric, .launchAngle)
+        XCTAssertEqual(snapshot.confidence, .low)
+    }
+
+    func testRepeatabilityScoreNeedsTwoMetricsWithSixShots() {
+        let shots = (0..<6).map { index in
+            Shot(club: .iron7, ballSpeedMph: 100 + Double(index),
+                 clubSpeedMph: 88, launchAngleDeg: 16, carryYards: 160,
+                 apexYards: 30, hangTimeS: 6, smashFactor: 1.36,
+                 tempoRatio: 3, offlineYards: 0)
+        }
+
+        let snapshot = RepeatabilitySnapshot.make(shots: shots, sessions: [], club: .iron7,
+                                                  range: .all)
+
+        XCTAssertTrue(snapshot.hasEnoughData)
+        XCTAssertNotNil(snapshot.score)
+    }
+
+    func testRepeatabilityLastSessionRangeFiltersSessionShots() {
+        let sessions = (0..<6).map { index in
+            PracticeSession(start: Date(timeIntervalSince1970: Double(index * 100)))
+        }
+        let shots = sessions.flatMap { session in
+            (0..<2).map { _ in
+                Shot(club: .iron7, ballSpeedMph: 100, clubSpeedMph: 88,
+                     launchAngleDeg: 16, carryYards: 160, apexYards: 30,
+                     hangTimeS: 6, smashFactor: 1.36, tempoRatio: 3,
+                     offlineYards: 0, sessionID: session.id)
+            }
+        }
+
+        let snapshot = RepeatabilitySnapshot.make(shots: shots, sessions: sessions, club: .iron7,
+                                                  range: .last5Sessions)
+        XCTAssertEqual(snapshot.metricScores.first(where: { $0.metric == .ballSpeed })?.count, 10)
+    }
+
     func testProgressTrendReportsClearChangeBeyondNoiseAndVariation() {
         let shots = (0..<12).map { index in
             Shot(date: Date(timeIntervalSince1970: Double(index * 60)), club: .iron7,
