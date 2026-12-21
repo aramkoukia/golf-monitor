@@ -225,8 +225,10 @@ final class ShotStore: ObservableObject {
 
     /// Averages over shots that have launch data. Zero-valued club speed,
     /// smash and tempo mean "not tracked" and are excluded per metric.
-    func averages(for club: Club) -> ClubAverages {
-        let list = shots(for: club).filter(\.hasLaunchData)
+    func averages(for club: Club, includeLowConfidenceShots: Bool = false) -> ClubAverages {
+        let list = shots(for: club).filter {
+            $0.hasLaunchData && $0.shouldIncludeInTrends(includeLowConfidenceShots: includeLowConfidenceShots)
+        }
         guard !list.isEmpty else { return ClubAverages() }
         func mean(_ values: [Double]) -> Double {
             values.isEmpty ? 0 : values.reduce(0, +) / Double(values.count)

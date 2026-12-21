@@ -205,6 +205,29 @@ struct Shot: Codable, Identifiable, Hashable {
     /// Whether launch numbers exist (down-the-line shots and swing-only clips
     /// have no ball speed).
     var hasLaunchData: Bool { ballSpeedMph > 0 }
+
+    /// Short, user-presentable reasons why a shot should not silently influence
+    /// averages or trends.
+    var qualityReasons: [String] {
+        var reasons: [String] = []
+        if let trackingQuality, trackingQuality.isFinite, trackingQuality < 0.40 {
+            reasons.append("Low tracking confidence")
+        }
+        if smashFactor.isFinite && smashFactor > 1.80 {
+            reasons.append("Smash factor outside expected range")
+        }
+        if !ballSpeedMph.isFinite || !carryYards.isFinite || !launchAngleDeg.isFinite ||
+            ballSpeedMph <= 0 || carryYards <= 0 || launchAngleDeg <= 0 {
+            reasons.append("Incomplete or invalid launch data")
+        }
+        return reasons
+    }
+
+    var hasQualityFlags: Bool { !qualityReasons.isEmpty }
+
+    func shouldIncludeInTrends(includeLowConfidenceShots: Bool) -> Bool {
+        includeLowConfidenceShots || !hasQualityFlags
+    }
 }
 
 // MARK: - Session
