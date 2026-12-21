@@ -4,6 +4,39 @@ import UIKit
 
 final class CoreModelTests: XCTestCase {
 
+    func testProgressTrendReportsClearChangeBeyondNoiseAndVariation() {
+        let shots = (0..<12).map { index in
+            Shot(date: Date(timeIntervalSince1970: Double(index * 60)), club: .iron7,
+                 ballSpeedMph: index < 6 ? 100 : 120,
+                 clubSpeedMph: 88, launchAngleDeg: 16, carryYards: 160,
+                 apexYards: 30, hangTimeS: 6, smashFactor: 1.36, tempoRatio: 3,
+                 offlineYards: 0)
+        }
+
+        let snapshot = ProgressTrendSnapshot.make(shots: shots, club: .iron7, metric: .ballSpeed)
+
+        XCTAssertEqual(snapshot.points.count, 8)
+        if case .clearChange(let direction, let difference) = snapshot.verdict {
+            XCTAssertEqual(direction, "higher")
+            XCTAssertGreaterThan(difference, 15)
+        } else {
+            XCTFail("Expected a clear increase")
+        }
+    }
+
+    func testProgressTrendNeedsEnoughShots() {
+        let shots = (0..<5).map { index in
+            Shot(date: Date(timeIntervalSince1970: Double(index * 60)), club: .iron7,
+                 ballSpeedMph: 100 + Double(index), clubSpeedMph: 88,
+                 launchAngleDeg: 16, carryYards: 160, apexYards: 30,
+                 hangTimeS: 6, smashFactor: 1.36, tempoRatio: 3, offlineYards: 0)
+        }
+
+        let snapshot = ProgressTrendSnapshot.make(shots: shots, club: .iron7, metric: .ballSpeed)
+
+        XCTAssertEqual(snapshot.verdict, .insufficient)
+    }
+
     func testQualityGateFlagsLowTrackingAndImplausibleSmash() {
         let lowTracking = Shot(club: .iron7, ballSpeedMph: 120, clubSpeedMph: 88,
                                launchAngleDeg: 16, carryYards: 165, apexYards: 30,

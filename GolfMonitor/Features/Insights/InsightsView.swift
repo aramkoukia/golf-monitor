@@ -6,6 +6,8 @@ struct InsightsView: View {
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var router: AppRouter
     @State private var sessionTrendMetric: SessionTrendMetric = .ballSpeed
+    @State private var progressMetric: ProgressMetric = .ballSpeed
+    @State private var progressClub: Club = .iron7
 
     private var measuredShots: [Shot] {
         store.shots.filter {
@@ -54,6 +56,7 @@ struct InsightsView: View {
                             if let recentTrendSession {
                                 sessionTrend(recentTrendSession)
                             }
+                            progressDashboard
                             if !measuredShots.isEmpty {
                                 carryTrend
                                 clubGapping
@@ -97,6 +100,95 @@ struct InsightsView: View {
             .frame(height: 180)
             .accessibilityLabel("Histogram of swing tempo ratios")
             .accessibilityValue("\(onTargetCount) of \(tempoRatios.count) swings are in the target band")
+        }
+        .insightPanel()
+    }
+
+    private var progressDashboard: some View {
+        let eligibleClubs = Club.allCases.filter { club in
+            store.shots.filter {
+                $0.club == club &&
+                $0.shouldIncludeInTrends(includeLowConfidenceShots: settings.includeLowConfidenceShots)
+            }.compactMap { progressMetric.value(from: $0) }.count >= 6
+        }
+        let selectedClub = eligibleClubs.contains(progressClub) ? progressClub : (eligibleClubs.first ?? progressClub)
+        let selectedShots = store.shots.filter {
+            $0.club == selectedClub &&
+            $0.shouldIncludeInTrends(includeLowConfidenceShots: settings.includeLowConfidenceShots)
+        }
+        let snapshot = ProgressTrendSnapshot.make(shots: selectedShots, club: selectedClub, metric: progressMetric)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Progress check").font(.headline)
+            Text("Per-club rolling median, variation and whether a change is clear of measurement noise.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if eligibleClubs.isEmpty {
+                Text("Record at least six quality shots with the same club and metric to compare progress.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                HStack {
+                    Picker("Club", selection: Binding(
+                        get: { eligibleClubs.contains(progressClub) ? progressClub : (eligibleClubs.first ?? progressClub) },
+                        set: { progressClub = $0 }
+                    )) {
+                        ForEach(eligibleClubs) { club in
+                            Text(club.shortName).tag(club)
+                        }
+                    }
+                    Picker("Metric", selection: $progressMetric) {
+                        ForEach(ProgressMetric.allCases) { metric in
+                            Text(metric.title).tag(metric)
+                        }
+                    }
+                }
+                .labelsHidden()
+                if snapshot.points.isEmpty {
+                    Text("Not enough values yet for a rolling view.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Chart(snapshot.points) { point in
+                        AreaMark(
+                            x: .value("Date", point.date),
+                            yStart: .value("Low", point.lower),
+                            yEnd: .value("High", point.upper)
+                        )
+                        .foregroundStyle(Theme.Palette.plasma.opacity(0.16))
+                        LineMark(
+                            x: .value("Date", point.date),
+                            y: .value("Rolling median", point.median)
+                        )
+                        .foregroundStyle(Theme.Palette.ion)
+                        PointMark(
+                            x: .value("Date", point.date),
+                            y: .value("Rolling median", point.median)
+                        )
+                        .foregroundStyle(Theme.Palette.tracerCore)
+                    }
+                    .chartYAxisLabel(progressMetric.unit)
+                    .frame(height: 190)
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(snapshot.verdict.title)
+                        .font(.subheadline.weight(.semibold))
+                    switch snapshot.verdict {
+                    case .insufficient:
+                        Text("At least six usable shots are needed for the change check.")
+                    case .clearChange(_, let difference):
+                        Text("The split between \(snapshot.baselineCount) earlier and \(snapshot.recentCount) recent shots differs by \(progressMetric.format(abs(difference))) beyond the estimated noise and normal variation.")
+                    case .noClearChange:
+                        Text("The difference between \(snapshot.baselineCount) earlier and \(snapshot.recentCount) recent shots is within the estimated noise and normal variation.")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                Text("Carry is an estimated flight-model value. This is a progress indicator, not exact club or ball performance.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
         }
         .insightPanel()
     }

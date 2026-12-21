@@ -565,11 +565,16 @@ can trust.
 
 **1.2 Progress dashboard with noise-aware trends** (M)
 
+- ✅ **Shipped in part:** Insights includes a per-club Progress check with
+  rolling medians, a variation band and a plain-English change verdict based
+  on estimated measurement noise plus normal shot-to-shot variation.
 - Per club, per metric: rolling median with a variation band, personal bests,
   date filters.
 - A **"real change?" indicator**: only call something an improvement when the
   shift exceeds measurement noise plus your normal shot-to-shot variation;
   otherwise show "no clear change yet".
+- Remaining: date filters, personal-best integration and validation of the
+  thresholds against repeated and reference data.
 
 **1.3 Consistency metrics and a Repeatability Score** (S–M)
 
