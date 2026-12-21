@@ -4,6 +4,46 @@ import UIKit
 
 final class CoreModelTests: XCTestCase {
 
+    func testQualityGateFlagsLowTrackingAndImplausibleSmash() {
+        let lowTracking = Shot(club: .iron7, ballSpeedMph: 120, clubSpeedMph: 88,
+                               launchAngleDeg: 16, carryYards: 165, apexYards: 30,
+                               hangTimeS: 6, smashFactor: 1.36, tempoRatio: 3,
+                               offlineYards: 0, trackingQuality: 0.3)
+        XCTAssertTrue(lowTracking.qualityReasons.contains("Low tracking confidence"))
+        XCTAssertFalse(lowTracking.shouldIncludeInTrends(includeLowConfidenceShots: false))
+        XCTAssertTrue(lowTracking.shouldIncludeInTrends(includeLowConfidenceShots: true))
+
+        let implausible = Shot(club: .driver, ballSpeedMph: 150, clubSpeedMph: 102,
+                               launchAngleDeg: 12, carryYards: 240, apexYards: 30,
+                               hangTimeS: 6.5, smashFactor: 1.9, tempoRatio: 3,
+                               offlineYards: 4)
+        XCTAssertTrue(implausible.qualityReasons.contains("Smash factor outside expected range"))
+    }
+
+    func testSessionReportUsesTrustedShotsAndReportsInsights() {
+        let session = PracticeSession(start: Date(timeIntervalSince1970: 200), title: "Test session",
+                                      cameraView: .faceOn)
+        let trusted = (0..<3).map { index in
+            Shot(club: .iron7, ballSpeedMph: 118 + Double(index), clubSpeedMph: 88,
+                 launchAngleDeg: 16, carryYards: 160 + Double(index * 2), apexYards: 30,
+                 hangTimeS: 6, smashFactor: 1.36, tempoRatio: 3, offlineYards: 0,
+                 sessionID: session.id)
+        }
+        var flagged = Shot(club: .iron7, ballSpeedMph: 200, clubSpeedMph: 88,
+                           launchAngleDeg: 16, carryYards: 300, apexYards: 30,
+                           hangTimeS: 6, smashFactor: 1.36, tempoRatio: 3,
+                           offlineYards: 0, sessionID: session.id)
+        flagged.trackingQuality = 0.2
+
+        let report = SessionReportSnapshot.make(session: session, shots: trusted + [flagged],
+                                                sessions: [session], includeLowConfidenceShots: false)
+        XCTAssertEqual(report.measuredCount, 3)
+        XCTAssertEqual(report.excludedCount, 1)
+        XCTAssertEqual(report.insights.count, 3)
+        XCTAssertNotNil(report.consistency)
+        XCTAssertEqual(report.bestCarryShot?.carryYards, 164, accuracy: 0.001)
+    }
+
     /// A shots.json written by v1 of the app must still load.
     func testDecodesV1ShotJSON() throws {
         let v1 = """

@@ -73,6 +73,8 @@ final class SettingsStore: ObservableObject {
     @Published var saveShotsToPhotos: Bool { didSet { set(saveShotsToPhotos, "saveShotsToPhotos") } }
     /// Also save the whole recording (setup, practice swings, shot) to Photos.
     @Published var saveSessionToPhotos: Bool { didSet { set(saveSessionToPhotos, "saveSessionToPhotos") } }
+    /// Include shots flagged by quality gates in Insights and report calculations.
+    @Published var includeLowConfidenceShots: Bool { didSet { set(includeLowConfidenceShots, "includeLowConfidenceShots") } }
     /// Longest continuous recording, in minutes (auto-stops after this).
     @Published var maxRecordingMinutes: Int { didSet { set(maxRecordingMinutes, "maxRecordingMinutes") } }
     @Published var hasCompletedOnboarding: Bool { didSet { set(hasCompletedOnboarding, "hasCompletedOnboarding") } }
@@ -99,6 +101,7 @@ final class SettingsStore: ObservableObject {
         playerName = string("playerName") ?? ""
         saveShotsToPhotos = bool("saveShotsToPhotos", false)
         saveSessionToPhotos = bool("saveSessionToPhotos", false)
+        includeLowConfidenceShots = bool("includeLowConfidenceShots", false)
         maxRecordingMinutes = min(max(int("maxRecordingMinutes", 3), 1), 10)
         hasCompletedOnboarding = bool("hasCompletedOnboarding", false)
     }

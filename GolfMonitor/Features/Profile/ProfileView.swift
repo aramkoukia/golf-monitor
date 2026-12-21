@@ -61,6 +61,14 @@ struct ProfileView: View {
                 } header: { Text("Units") }
 
                 Section {
+                    Toggle("Include low-confidence shots", isOn: $settings.includeLowConfidenceShots)
+                } header: {
+                    Text("Data quality")
+                } footer: {
+                    Text("By default, shots with low tracking confidence or implausible values are excluded from averages and trends.")
+                }
+
+                Section {
                     LabeledContent("Status", value: watch.summary)
                 } header: {
                     Text("Apple Watch")

@@ -54,7 +54,6 @@ struct SplashView: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: logoSize, height: logoSize)
-                    .clipShape(RoundedRectangle(cornerRadius: logoSize * 0.225, style: .continuous))
 
                 // Animation canvas, full screen.
                 if !reduceMotion {
@@ -118,7 +117,7 @@ struct SplashView: View {
         let lock = eased(t, Beat.lock, curve: easeOutBack)
         if lock > 0 {
             let flash = 1 - eased(t, 0.5...0.8, curve: easeOut)
-            drawBrackets(in: &context, center: center, radius: radius, scale: 1.9 - 0.9 * lock,
+            drawBrackets(in: &context, center: center, radius: radius, scale: 1.35 - 0.35 * lock,
                          opacity: min(1, lock), flash: t > Beat.lock.upperBound ? flash : 0)
         }
 

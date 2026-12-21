@@ -15,6 +15,7 @@ struct RangeView: View {
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var store: ShotStore
     @State private var notice: String?
+    @State private var reportRoute: SessionReportRoute?
 
     var body: some View {
         ZStack {
@@ -74,6 +75,11 @@ struct RangeView: View {
             try? await Task.sleep(nanoseconds: 3_500_000_000)
             withAnimation { notice = nil }
         }
+        .sheet(item: $reportRoute) { route in
+            SessionReportView(sessionID: route.id)
+                .environmentObject(store)
+                .environmentObject(settings)
+        }
     }
 
     // MARK: HUD
@@ -82,6 +88,20 @@ struct RangeView: View {
         VStack(spacing: 12) {
             RangeTopBar(status: camera.status, format: camera.format,
                         isRecording: session.phase.isRecording, watch: watch)
+            if store.activeSessionID != nil {
+                HStack {
+                    Label("Session in progress", systemImage: "figure.golf")
+                        .font(.caption.bold())
+                    Spacer()
+                    Button("End Session") { endActiveSession() }
+                        .font(.caption.bold())
+                        .disabled(session.phase.isRecording)
+                }
+                .foregroundStyle(Theme.Palette.floodlight)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .glassCapsule(clear: true)
+            }
             if !router.rangeContext.isFree { practiceBanner }
             if case .recording(let startedAt) = session.phase {
                 RecordingClock(startedAt: startedAt, limit: settings.maxRecordingSeconds)
@@ -177,6 +197,7 @@ struct RangeView: View {
             Spacer()
             Button("End") {
                 router.rangeContext.onFinish()
+                endActiveSession()
                 router.endPractice()
             }
             .font(.subheadline.bold())
@@ -184,6 +205,12 @@ struct RangeView: View {
         }
         .padding(12)
         .glassCard(cornerRadius: 18, clear: true)
+    }
+
+    private func endActiveSession() {
+        guard let id = store.activeSessionID else { return }
+        store.endSession(id)
+        reportRoute = SessionReportRoute(id: id)
     }
 
     // MARK: States
@@ -226,6 +253,10 @@ struct RangeView: View {
         case .failed(let reason): return reason
         default: return "Camera unavailable"
         }
+    }
+
+    private struct SessionReportRoute: Identifiable {
+        let id: UUID
     }
 
     private func failure(_ reason: String) -> some View {

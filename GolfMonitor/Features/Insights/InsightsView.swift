@@ -7,15 +7,23 @@ struct InsightsView: View {
     @EnvironmentObject private var router: AppRouter
     @State private var sessionTrendMetric: SessionTrendMetric = .ballSpeed
 
-    private var measuredShots: [Shot] { store.shots.filter(\.hasLaunchData) }
+    private var measuredShots: [Shot] {
+        store.shots.filter {
+            $0.hasLaunchData &&
+            $0.shouldIncludeInTrends(includeLowConfidenceShots: settings.includeLowConfidenceShots)
+        }
+    }
     private var chartShots: [Shot] { Array(measuredShots.prefix(20).reversed()) }
     private var tempoRatios: [Double] {
-        store.shots.map(\.tempoRatio).filter { $0.isFinite && $0 > 0 }
+        store.shots.filter {
+            $0.shouldIncludeInTrends(includeLowConfidenceShots: settings.includeLowConfidenceShots)
+        }.map(\.tempoRatio).filter { $0.isFinite && $0 > 0 }
     }
     private var recentTrendSession: PracticeSession? {
         store.sessions.first { session in
             SessionTrendMetric.allCases.contains { metric in
-                SessionTrend.points(shots: store.shots, sessionID: session.id, metric: metric).count >= 2
+                SessionTrend.points(shots: store.shots, sessionID: session.id, metric: metric,
+                                    includeLowConfidenceShots: settings.includeLowConfidenceShots).count >= 2
             }
         }
     }
@@ -95,7 +103,8 @@ struct InsightsView: View {
 
     private func sessionTrend(_ session: PracticeSession) -> some View {
         let points = SessionTrend.points(shots: store.shots, sessionID: session.id,
-                                         metric: sessionTrendMetric)
+                                         metric: sessionTrendMetric,
+                                         includeLowConfidenceShots: settings.includeLowConfidenceShots)
         let average = points.isEmpty ? nil : points.map(\.value).reduce(0, +) / Double(points.count)
         return VStack(alignment: .leading, spacing: 12) {
             Text("Within-session trend").font(.headline)
@@ -180,7 +189,7 @@ struct InsightsView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("By club").font(.headline)
             ForEach(Club.allCases) { club in
-                let averages = store.averages(for: club)
+                let averages = store.averages(for: club, includeLowConfidenceShots: settings.includeLowConfidenceShots)
                 if averages.count > 0 {
                     HStack {
                         Text(club.rawValue).font(.subheadline.weight(.semibold))
@@ -200,7 +209,7 @@ struct InsightsView: View {
 
     private var clubGapping: some View {
         let rows = ClubGapping.rows(Club.allCases.compactMap { club -> ClubGapping.Measurement? in
-            let averages = store.averages(for: club)
+            let averages = store.averages(for: club, includeLowConfidenceShots: settings.includeLowConfidenceShots)
             guard averages.count > 0 else { return nil }
             return ClubGapping.Measurement(club: club, count: averages.count,
                                            ballSpeedMph: averages.ballSpeedMph,
@@ -382,9 +391,13 @@ struct SessionTrendPoint: Identifiable {
 }
 
 enum SessionTrend {
-    static func points(shots: [Shot], sessionID: UUID, metric: SessionTrendMetric) -> [SessionTrendPoint] {
+    static func points(shots: [Shot], sessionID: UUID, metric: SessionTrendMetric,
+                       includeLowConfidenceShots: Bool = false) -> [SessionTrendPoint] {
         shots
-            .filter { $0.sessionID == sessionID }
+            .filter {
+                $0.sessionID == sessionID &&
+                $0.shouldIncludeInTrends(includeLowConfidenceShots: includeLowConfidenceShots)
+            }
             .sorted { $0.date < $1.date }
             .enumerated()
             .compactMap { index, shot in
@@ -436,7 +449,7 @@ enum TempoTrend {
     }
 }
 
-private extension View {
+extension View {
     func insightPanel() -> some View {
         padding()
             .frame(maxWidth: .infinity, alignment: .leading)
