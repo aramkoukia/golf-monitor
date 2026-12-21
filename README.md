@@ -578,11 +578,13 @@ can trust.
 
 **1.3 Consistency metrics and a Repeatability Score** (S–M)
 
-- Shipped in part: the session report shows the standard deviation of ball
-  speed for the best-covered club.
-- Standard deviation of ball speed, launch angle and tempo per club, combined
-  into a transparent 0–100 Repeatability Score. This is the honest stand-in
-  for dispersion, since a side view can't see true left/right.
+- ✅ **Shipped in part:** Insights includes a per-club 0–100 Repeatability
+  Score across ball speed, launch angle and tempo, with a most-limiting
+  metric, confidence based on sample count, and club/session-range filters.
+- The session report also shows the standard deviation of ball speed for the
+  best-covered club.
+- This is the honest stand-in for dispersion, since a side view can't see true
+  left/right.
 
 **1.4 Warm-up and fatigue curve** (S)
 
