@@ -331,5 +331,60 @@ final class ShotStore: ObservableObject {
                 sessions[i].end = shots(inSession: sessions[i].id).first?.date ?? sessions[i].start
             }
         }
+        migrateLegacyUnsessionedShots()
+    }
+
+    /// v1 libraries predate practice sessions and decode with a nil sessionID.
+    /// Reconstruct sessions so legacy shots participate in session reports and
+    /// remain correctly grouped after the library is upgraded.
+    private func migrateLegacyUnsessionedShots() {
+        var indexesByID: [UUID: Int] = [:]
+        for i in shots.indices where shots[i].sessionID == nil {
+            if let session = sessions.first(where: { session in
+                let end = session.end ?? session.start
+                return shots[i].date >= session.start && shots[i].date <= end
+            }) {
+                shots[i].sessionID = session.id
+            } else {
+                indexesByID[shots[i].id] = i
+            }
+        }
+
+        let remaining = indexesByID.values
+            .map { shots[$0] }
+            .sorted { $0.date < $1.date }
+        guard !remaining.isEmpty else {
+            save()
+            saveSessions()
+            return
+        }
+
+        var groups: [[Shot]] = []
+        for shot in remaining {
+            if let last = groups.indices.last,
+               let previous = groups[last].last,
+               shot.date.timeIntervalSince(previous.date) <= 4 * 60 * 60 {
+                groups[last].append(shot)
+            } else {
+                groups.append([shot])
+            }
+        }
+
+        for group in groups {
+            guard let first = group.first else { continue }
+            let session = PracticeSession(start: first.date,
+                                          end: group.last?.date,
+                                          title: "Imported session",
+                                          cameraView: first.cameraView)
+            sessions.append(session)
+            for shot in group {
+                if let index = shots.firstIndex(where: { $0.id == shot.id }) {
+                    shots[index].sessionID = session.id
+                }
+            }
+        }
+        sessions.sort { $0.start > $1.start }
+        save()
+        saveSessions()
     }
 }

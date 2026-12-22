@@ -185,6 +185,30 @@ final class CoreModelTests: XCTestCase {
         XCTAssertTrue(s.tags.isEmpty)
     }
 
+    func testUnsessionedLegacyShotsAreMigratedToImportedSessions() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let legacyShots = (0..<3).map { index in
+            Shot(date: Date(timeIntervalSince1970: 700000000 + Double(index * 60)),
+                 club: .iron7, ballSpeedMph: 118, clubSpeedMph: 86,
+                 launchAngleDeg: 17, carryYards: 160, apexYards: 29,
+                 hangTimeS: 6, smashFactor: 1.37, tempoRatio: 3.1,
+                 offlineYards: -2)
+        }
+        let shotsData = try JSONEncoder().encode(legacyShots)
+        try shotsData.write(to: directory.appendingPathComponent("shots.json"), options: .atomic)
+
+        let store = ShotStore(rootDirectory: directory)
+
+        XCTAssertEqual(store.sessions.count, 1)
+        XCTAssertEqual(store.sessions.first?.title, "Imported session")
+        XCTAssertEqual(store.shots.compactMap(\.sessionID).count, legacyShots.count)
+        XCTAssertTrue(store.shots.allSatisfy { $0.sessionID == store.sessions.first?.id })
+    }
+
     func testShotRoundTripKeepsV2Fields() throws {
         var shot = Shot(club: .driver, ballSpeedMph: 150, clubSpeedMph: 102, launchAngleDeg: 12,
                         carryYards: 240, apexYards: 30, hangTimeS: 6.5, smashFactor: 1.47,

@@ -14,7 +14,12 @@ struct SessionReportView: View {
     private var report: SessionReportSnapshot? {
         guard let session else { return nil }
         return SessionReportSnapshot.make(session: session, shots: store.shots, sessions: store.sessions,
-                                          includeLowConfidenceShots: settings.includeLowConfidenceShots)
+                                          includeLowConfidenceShots: true)
+    }
+
+    private var measuredSessionShots: [Shot] {
+        guard let session else { return [] }
+        return store.shots.filter { $0.sessionID == session.id && $0.hasLaunchData }
     }
 
     var body: some View {
@@ -32,14 +37,14 @@ struct SessionReportView: View {
                                     .foregroundStyle(.secondary)
                             }
 
-                            if report.measuredCount == 0 {
-                                ContentUnavailableView("No trusted measured shots",
-                                                       systemImage: "checkmark.shield",
-                                                       description: Text("End the session or adjust Data quality in Profile to include flagged shots."))
+                            if measuredSessionShots.isEmpty {
+                                ContentUnavailableView("No measured shots",
+                                                       systemImage: "figure.golf",
+                                                       description: Text("This session does not contain measured launch data."))
                                     .padding(.vertical, 24)
                             } else {
                                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                                    reportCard("Trusted shots", "\(report.measuredCount)", "checkmark.shield")
+                                    reportCard("Measured shots*", "\(measuredSessionShots.count)", "figure.golf")
                                     if let carry = report.averageCarryYards {
                                         reportCard("Avg carry", formatDistance(yards: carry, settings: settings), "arrow.up.right")
                                     }
@@ -53,45 +58,44 @@ struct SessionReportView: View {
                                 }
 
                                 if let best = report.bestCarryShot {
-                                    VStack(alignment: .leading, spacing: 6) {
+                                    VStack(alignment: .leading, spacing: 10) {
                                         Text("Best shot").font(.headline)
                                         Text("\(best.club.rawValue) · \(formatDistance(yards: best.carryYards, settings: settings))")
                                             .font(.title3.bold())
-                                        if let quality = best.trackingQuality {
-                                            Text("Tracking confidence \(Int((quality * 100).rounded()))%")
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
+                                        Text("\(confidenceText(for: best))*")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        if let thumbnail = store.thumbnail(for: best.id) {
+                                            Image(uiImage: thumbnail)
+                                                .resizable()
+                                                .scaledToFill()
+                                                .frame(height: 180)
+                                                .clipped()
+                                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        }
+                                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                                            reportCard("Ball speed", formatSpeed(mph: best.ballSpeedMph, settings: settings), "speedometer")
+                                            reportCard("Launch", String(format: "%.1f°", best.launchAngleDeg), "angle")
+                                            if best.clubSpeedMph > 0 {
+                                                reportCard("Club speed", formatSpeed(mph: best.clubSpeedMph, settings: settings), "figure.golf")
+                                            }
+                                            if best.tempoRatio > 0 {
+                                                reportCard("Tempo", String(format: "%.1f:1", best.tempoRatio), "metronome")
+                                            }
                                         }
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .insightPanel()
                                 }
 
-                                VStack(alignment: .leading, spacing: 10) {
-                                    Text("Session insights").font(.headline)
-                                    ForEach(Array(report.insights.indices), id: \.self) { index in
-                                        let insight = report.insights[index]
-                                        HStack(alignment: .top, spacing: 8) {
-                                            Image(systemName: "sparkles")
-                                                .foregroundStyle(Theme.Palette.plasma)
-                                            Text(insight)
-                                        }
-                                        .font(.subheadline)
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .insightPanel()
-
-                                if report.priorSessionCount > 0 {
-                                    comparison(report)
-                                }
-                            }
-
-                            if report.excludedCount > 0 {
-                                Label("\(report.excludedCount) flagged shot\(report.excludedCount == 1 ? "" : "s") excluded",
-                                      systemImage: "exclamationmark.triangle.fill")
+                                let highCount = measuredSessionShots.filter { !$0.hasQualityFlags }.count
+                                let lowCount = measuredSessionShots.count - highCount
+                                Text("* \(highCount) high confidence · \(lowCount) low confidence")
                                     .font(.caption)
                                     .foregroundStyle(Theme.Palette.caution)
+                                Text("Low-confidence shots are included in this shared card.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             }
                         }
                         .padding()
@@ -109,7 +113,7 @@ struct SessionReportView: View {
                     } label: {
                         Image(systemName: "square.and.arrow.up")
                     }
-                    .disabled(session == nil || report == nil || report?.measuredCount == 0)
+                    .disabled(session == nil || measuredSessionShots.isEmpty)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
@@ -122,38 +126,68 @@ struct SessionReportView: View {
     }
 
     private func shareSessionCard() {
-        guard let session, let report, report.measuredCount > 0 else { return }
+        guard let session, !measuredSessionShots.isEmpty else { return }
+        let report = SessionReportSnapshot.make(session: session,
+                                                shots: store.shots,
+                                                sessions: store.sessions,
+                                                includeLowConfidenceShots: true)
 
         let bestText: String?
         let bestConfidenceText: String?
+        let bestBallSpeed: String?
+        let bestLaunch: String?
+        let bestClubSpeed: String?
+        let bestTempo: String?
         if let best = report.bestCarryShot {
             bestText = "\(best.club.rawValue) · \(formatDistance(yards: best.carryYards, settings: settings))"
-            if let quality = best.trackingQuality {
-                bestConfidenceText = "Tracking confidence \(Int((quality * 100).rounded()))%"
-            } else {
-                bestConfidenceText = nil
-            }
+            bestConfidenceText = "\(confidenceText(for: best))*"
+            bestBallSpeed = formatSpeed(mph: best.ballSpeedMph, settings: settings)
+            bestLaunch = String(format: "%.1f°", best.launchAngleDeg)
+            bestClubSpeed = best.clubSpeedMph > 0 ? formatSpeed(mph: best.clubSpeedMph, settings: settings) : nil
+            bestTempo = best.tempoRatio > 0 ? String(format: "%.1f:1", best.tempoRatio) : nil
         } else {
             bestText = nil
             bestConfidenceText = nil
+            bestBallSpeed = nil
+            bestLaunch = nil
+            bestClubSpeed = nil
+            bestTempo = nil
         }
+
+        let highCount = measuredSessionShots.filter { !$0.hasQualityFlags }.count
+        let lowCount = measuredSessionShots.count - highCount
+        let thumbnail = report.bestCarryShot.flatMap { store.thumbnail(for: $0.id) }
 
         let card = SessionShareCard(
             title: session.title.isEmpty ? "Session report" : session.title,
             date: session.start.formatted(date: .abbreviated, time: .omitted),
-            trustedShots: "\(report.measuredCount)",
+            measuredShots: "\(measuredSessionShots.count)",
+            confidenceSummary: "* \(highCount) high · \(lowCount) low confidence",
             averageCarry: report.averageCarryYards.map { formatDistance(yards: $0, settings: settings) },
             averageSpeed: report.averageBallSpeedMph.map { formatSpeed(mph: $0, settings: settings) },
             consistency: report.consistency.map {
                 String(format: "%.1f mph", $0.ballSpeedStandardDeviationMph)
             },
             bestShot: bestText,
-            bestConfidence: bestConfidenceText
+            bestConfidence: bestConfidenceText,
+            bestBallSpeed: bestBallSpeed,
+            bestLaunch: bestLaunch,
+            bestClubSpeed: bestClubSpeed,
+            bestTempo: bestTempo,
+            thumbnail: thumbnail
         )
         let renderer = ImageRenderer(content: card)
         renderer.scale = 1
         guard let image = renderer.uiImage else { return }
         shareItem = SessionCardShareItem(image: image)
+    }
+
+    private func confidenceText(for shot: Shot) -> String {
+        let level = shot.hasQualityFlags ? "Low confidence" : "High confidence"
+        if let quality = shot.trackingQuality {
+            return "\(level) · tracking \(Int((quality * 100).rounded()))%"
+        }
+        return level
     }
 
     private func reportCard(_ title: String, _ value: String, _ icon: String) -> some View {
@@ -206,12 +240,18 @@ private struct SessionCardShareItem: Identifiable {
 private struct SessionShareCard: View {
     let title: String
     let date: String
-    let trustedShots: String
+    let measuredShots: String
+    let confidenceSummary: String
     let averageCarry: String?
     let averageSpeed: String?
     let consistency: String?
     let bestShot: String?
     let bestConfidence: String?
+    let bestBallSpeed: String?
+    let bestLaunch: String?
+    let bestClubSpeed: String?
+    let bestTempo: String?
+    let thumbnail: UIImage?
 
     var body: some View {
         ZStack {
@@ -220,7 +260,7 @@ private struct SessionShareCard: View {
                 Color(red: 0.075, green: 0.11, blue: 0.16)
             ], startPoint: .topLeading, endPoint: .bottomTrailing)
 
-            VStack(alignment: .leading, spacing: 52) {
+            VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("GOLF MONITOR")
                         .font(.system(size: 30, weight: .bold, design: .rounded))
@@ -236,7 +276,7 @@ private struct SessionShareCard: View {
                 }
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 24) {
-                    cardStat(title: "Trusted shots", value: trustedShots)
+                    cardStat(title: "Measured shots", value: measuredShots)
                     if let averageCarry {
                         cardStat(title: "Average carry", value: averageCarry)
                     }
@@ -247,6 +287,9 @@ private struct SessionShareCard: View {
                         cardStat(title: "Speed consistency", value: consistency)
                     }
                 }
+                Text(confidenceSummary)
+                    .font(.system(size: 28, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.78))
 
                 if let bestShot {
                     VStack(alignment: .leading, spacing: 12) {
@@ -261,6 +304,20 @@ private struct SessionShareCard: View {
                                 .font(.system(size: 26, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.72))
                         }
+                        if let thumbnail {
+                            Image(uiImage: thumbnail)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(height: 260)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 20))
+                        }
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 18) {
+                            if let bestBallSpeed { cardStat(title: "Ball speed", value: bestBallSpeed) }
+                            if let bestLaunch { cardStat(title: "Launch", value: bestLaunch) }
+                            if let bestClubSpeed { cardStat(title: "Club speed", value: bestClubSpeed) }
+                            if let bestTempo { cardStat(title: "Tempo", value: bestTempo) }
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(36)
@@ -269,7 +326,7 @@ private struct SessionShareCard: View {
 
                 Spacer()
 
-                Text("Trusted measured shots only. Distance and launch values are estimates; not a statement of exact performance.")
+                Text("Low-confidence shots are included for sharing. Distance and launch values are estimates; not a statement of exact performance.")
                     .font(.system(size: 24, weight: .medium))
                     .foregroundStyle(.white.opacity(0.58))
                     .fixedSize(horizontal: false, vertical: true)
