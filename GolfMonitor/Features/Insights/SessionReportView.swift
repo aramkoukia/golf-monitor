@@ -333,7 +333,7 @@ private struct SessionShareCard: View {
             }
             .padding(72)
         }
-        .frame(width: 1080, height: 1350)
+        .frame(width: 1080, height: 1920)
     }
 
     private func cardStat(title: String, value: String) -> some View {
