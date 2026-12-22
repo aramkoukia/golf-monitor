@@ -95,15 +95,16 @@ struct ShotLibraryView: View {
     }
 
     private var exportButton: some View {
-        Button {
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("GolfMonitor-shots.csv")
-            try? store.csvString().write(to: url, atomically: true, encoding: .utf8)
-            export = url
+        Menu {
+            Button("Export shots as CSV", systemImage: "doc.text") {
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("GolfMonitor-shots.csv")
+                try? store.csvString().write(to: url, atomically: true, encoding: .utf8)
+                export = url
+            }
+            .disabled(store.shots.isEmpty)
         } label: {
-            Image(systemName: "square.and.arrow.up")
+            Label("Export", systemImage: "square.and.arrow.up")
         }
-        .disabled(store.shots.isEmpty)
-        .accessibilityLabel("Export shots as CSV")
     }
 
     @MainActor

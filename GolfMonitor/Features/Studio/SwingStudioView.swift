@@ -12,6 +12,7 @@ struct SwingStudioView: View {
     @State private var playbackTime = 0.0
     @State private var showPose = true
     @State private var playbackObserver: Any?
+    @State private var reportRoute: StudioSessionReportRoute?
 
     private var shot: Shot? { store.shot(id: route.shotID) }
     private var analysis: SwingAnalysis? { store.analysis(for: route.shotID) }
@@ -42,8 +43,21 @@ struct SwingStudioView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
+                    if let sessionID = shot?.sessionID {
+                        Button {
+                            reportRoute = StudioSessionReportRoute(id: sessionID)
+                        } label: {
+                            Image(systemName: "doc.richtext")
+                        }
+                        .accessibilityLabel("Open session report")
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Close") { dismiss() }
                 }
+            }
+            .sheet(item: $reportRoute) { route in
+                SessionReportView(sessionID: route.id)
             }
             .onAppear(perform: loadPlayer)
             .onDisappear {
@@ -54,6 +68,10 @@ struct SwingStudioView: View {
                 playbackObserver = nil
             }
         }
+    }
+
+    private struct StudioSessionReportRoute: Identifiable {
+        let id: UUID
     }
 
     private var swingSummary: some View {
